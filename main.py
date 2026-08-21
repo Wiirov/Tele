@@ -12,23 +12,18 @@ SOURCE_CHAT = int(os.environ.get("SOURCE_CHAT"))
 TARGET_CHAT = int(os.environ.get("TARGET_CHAT"))
 
 async def get_saved_last_id(client):
-    """جلب آخر رقم من الرسائل المحفوظة"""
     messages = await client.get_messages('me', limit=1)
     if messages and messages[0].message.isdigit():
         return int(messages[0].message)
     return 0
 
 async def update_saved_last_id(client, msg_id):
-    """تحديث الرقم في الرسائل المحفوظة"""
-    # حذف الرسالة القديمة وتحديثها بجديدة لضمان عدم التشتت
     await client.delete_messages('me', await client.get_messages('me', limit=1))
     await client.send_message('me', str(msg_id))
 
 async def main():
     async with TelegramClient(StringSession(SESSION_STRING), API_ID, API_HASH) as client:
         print("Bot Started...")
-        
-        # استرجاع آخر ID من الرسائل المحفوظة
         last_id = await get_saved_last_id(client)
         print(f"تم العثور على آخر توقف عند الرسالة: {last_id}")
 
@@ -38,6 +33,14 @@ async def main():
                 
                 if msg.media:
                     file_path = await client.download_media(msg)
+                    
+                    # --- التعديل هنا: إذا فشل التحميل أو كان الرابط وهمي، تخطى الرسالة ---
+                    if not file_path:
+                        print(f"تخطي الرسالة {msg.id}: لا يوجد ملف قابل للتحميل.")
+                        await update_saved_last_id(client, msg.id)
+                        continue
+                    # -------------------------------------------------------------
+
                     caption = msg.message or ""
                     if len(caption) > 1024: caption = caption[:1021] + "..."
                     
@@ -53,7 +56,6 @@ async def main():
                 elif msg.message:
                     sent_msg = await client.send_message(TARGET_CHAT, msg.message)
                 
-                # تحديث الرقم في تيليجرام
                 if sent_msg or msg.id:
                     await update_saved_last_id(client, msg.id)
                 
